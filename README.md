@@ -12,6 +12,17 @@ Build, run, test and improve [Pulsar Workflows](https://workflows.pulsarbot.clou
   - `call-workflows-api`: call a workflow from your own code, with the TypeScript SDK ([`@starlightsearch/workflows`](https://www.npmjs.com/package/@starlightsearch/workflows)), the Python SDK ([`pulsar-workflows`](https://pypi.org/project/pulsar-workflows/)) or the HTTP API with curl: keys and slugs, waiting, structured output, files, idempotent retries and errors.
   - `embed-workflows-ui`: let a web app's users run workflows and see progress and results in the app: the server route that keeps the key out of the browser (`@starlightsearch/workflows/server`), per-user scope, following a run, and the React UI kit (`@starlightsearch/workflows-react`).
 
+## Try it
+
+Ask your agent, in your own words. For example:
+
+- **Build a workflow:** "Build a Pulsar workflow that takes an invoice PDF and returns the supplier, total and due date as JSON. Test it on this invoice."
+- **Find out what went wrong:** "Why did the last run of my invoice workflow fail? Fix the instructions and run it again."
+- **Call it from your code:** "Call my invoice workflow from this Python backend when a customer uploads a PDF, and save the total."
+- **Check a change:** "Run all the test cases of my invoice workflow and tell me which ones fail."
+
+Your agent picks the skill that fits. Runs use your organisation's credit.
+
 ## Install
 
 **Claude Code**
@@ -49,6 +60,20 @@ Signing in sends your browser back to `localhost` on the machine running the age
 More: https://workflows.pulsarbot.cloud/docs/agents#server.
 
 Using another agent? The same server works anywhere that supports remote MCP servers with OAuth; see https://workflows.pulsarbot.cloud/docs/agents.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| The Pulsar tools are missing, or need sign-in | In Claude Code, open `/mcp`, choose **pulsar-workflows** and sign in. In Cursor or Codex, sign in from its MCP settings. |
+| After sign-in the browser cannot connect to `localhost` | The agent runs on another machine: see [On a server or over SSH](#on-a-server-or-over-ssh). |
+| A project or workflow is not found | Sign in with the account that can open that project in Pulsar. A project API key sees only its own project. |
+| `connection_missing` | An app the workflow uses is not connected in the project. Ask your agent for the link to connect it; a project admin opens it. |
+| `insufficient_credits` | Your organisation is out of credit. An owner or admin adds credit in Usage & billing. |
+| `forbidden` with a project API key | A key cannot delete workflows or connect apps. Sign in as a person with access to the project. |
+| A run failed or gave a wrong answer | Ask your agent why. It reads the run's trace with the `learn-from-runs` skill. |
+
+Still stuck? See [Support](#support).
 
 ## Layout
 
