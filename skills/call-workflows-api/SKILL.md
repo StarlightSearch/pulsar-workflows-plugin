@@ -1,6 +1,6 @@
 ---
 name: call-workflows-api
-description: Use when code (an app, a backend job, a script, a CI step) needs to run a Pulsar workflow and use its answer, through the TypeScript SDK `@starlightsearch/workflows` or the HTTP API with curl. Covers keys and slugs, starting a run, waiting for it, structured output, sending and downloading files, idempotent retries, errors, cancel, delete and listing.
+description: Use when code (an app, a backend job, a script, a CI step) needs to run a Pulsar workflow and use its answer, through the TypeScript SDK `@starlightsearch/workflows`, the Python SDK `pulsar-workflows` or the HTTP API with curl. Covers keys and slugs, starting a run, waiting for it, structured output, sending and downloading files, idempotent retries, errors, cancel, delete and listing.
 ---
 
 # Call Pulsar Workflows from code
@@ -8,7 +8,8 @@ description: Use when code (an app, a backend job, a script, a CI step) needs to
 A Pulsar workflow runs in Pulsar's sandbox. Code starts a **run** of it, waits for the run to end, and reads the answer and the files it wrote. There is one resource, the run, at `https://workflows.pulsarbot.cloud/api/v1/runs`.
 
 - **TypeScript or JavaScript**: use the SDK, `@starlightsearch/workflows`. It retries what is safe to retry, honours `Retry-After`, encodes files and types the output. Don't hand-roll fetch calls in a TS project.
-- **Anything else** (shell, Python, Go, CI): call the HTTP API. The curl examples below give the exact request shapes.
+- **Python** (3.10+): use the SDK, `pulsar-workflows`. The same behaviour, with sync and async clients. Don't hand-roll `requests` or `httpx` calls in a Python project.
+- **Anything else** (shell, Go, CI): call the HTTP API. The curl examples below give the exact request shapes.
 
 Limits, every error code and the run error codes are in [reference.md](reference.md).
 
@@ -16,7 +17,7 @@ Limits, every error code and the run error codes are in [reference.md](reference
 
 1. **The workflow's slug.** It is the API name, e.g. `quote-prep`, and never changes after creation. Get it from `list_workflows` (the `slug` field) if you have the pulsar-workflows tools, or from the workflow's **API** tab in Pulsar. Don't use the display name or the workflow id.
 2. **A project API key** (`pk_live_...`). Only a project admin can create one, on the project's **Keys** page; ask the person for it. A key acts as its project: runs use that project's workflows, connections, knowledge and spend, and only that project's workflows can be run with it.
-3. **Keep the key in the environment**, as `PULSAR_WORKFLOWS_API_KEY`, which the SDK reads by itself. Never write it into source, a test fixture, a commit or browser code: anyone with the key can start runs on the project. Call the API from a server, never from a browser.
+3. **Keep the key in the environment**, as `PULSAR_WORKFLOWS_API_KEY`, which both SDKs read by themselves. Never write it into source, a test fixture, a commit or browser code: anyone with the key can start runs on the project. Call the API from a server, never from a browser.
 4. `PULSAR_WORKFLOWS_BASE_URL` points at another deployment (self-hosted, local). Leave it unset for Pulsar's cloud. Use `http://` only for localhost.
 
 If the workflow needs connected apps or secrets, they must be set up in the project first. A run of a workflow whose apps are not connected fails with `connection_missing`.
@@ -26,7 +27,7 @@ If the workflow needs connected apps or secrets, they must be set up in the proj
 ### TypeScript (SDK)
 
 ```sh
-npm install @starlightsearch/workflows
+npm install @starlightsearch/workflows@0.3.1
 ```
 
 ```ts
@@ -51,6 +52,34 @@ if (done.status === "completed") {
 - A run can take minutes (the hard stop is 30 minutes). `wait` gives up after 15 minutes by default with a `wait_timeout` error, and the run keeps going. Set `timeoutMs` to what the caller can afford, and don't hold a web request open for a run: start it, store `run.id`, and finish the work in a job or a later poll.
 - `onUpdate` shows progress: `wait(run, { onUpdate: (r) => log(r.status, r.steps.done, r.steps.total, r.steps.current) })`.
 - Pass the run or its id anywhere a run is asked for: `client.runs.get("run_...")`.
+
+### Python (SDK)
+
+```sh
+pip install pulsar-workflows==0.1.1
+```
+
+```python
+from pulsar_workflows import PulsarWorkflows
+
+client = PulsarWorkflows()  # reads PULSAR_WORKFLOWS_API_KEY
+
+run = client.runs.create(
+    workflow="quote-prep",
+    input="Prepare a quote for 40 units of part A-113.",
+)
+done = client.runs.wait(run)
+
+if done.status == "completed":
+    print(done.output_text)
+else:
+    raise RuntimeError(f"Run {done.id} {done.status}: {done.error}")
+```
+
+- Add the dependency the way the project already does it (`pyproject.toml`, `requirements.txt`, `uv add`), with the exact version.
+- `create` and `wait` behave as in TypeScript: `wait` returns whatever the outcome, so check `status`. It takes `timeout` in **seconds** (default 900, `None` waits forever) and `on_update=lambda r: print(r.status, r.steps.done, r.steps.total, r.steps.current)`.
+- In async code (FastAPI, for example) use `AsyncPulsarWorkflows`: the same methods, awaited, and `async for` over `list_all` and `events`. Never call the sync client from an event loop.
+- A run is a dataclass with the fields below as attributes; its times are `datetime` objects.
 
 ### curl
 
@@ -128,8 +157,34 @@ if (done.status === "completed" && done.output) console.log(done.output.total);
 
 - The generic is a promise to TypeScript. The SDK does not validate again, so keep the type and the schema in step (or derive one from the other).
 - The schema is JSON Schema 2020-12, at most 32 KB and 32 levels deep. These are refused (`invalid_output_schema`): `pattern`, `patternProperties`, `format`, `$dynamicRef`, `$id`, and a `$ref` outside the schema. `uniqueItems` needs `maxItems` of 1000 or less beside it. `name` is 1 to 64 letters, digits, `_` or `-`.
+- In Python, pass a Pydantic model and `output` is an instance of it (see below). Without Pydantic, pass `output_schema={"name": "quote", "schema": {...}}` and get plain data back.
 - Over HTTP the field is `output_schema` (snake case): `"output_schema": {"name": "quote", "schema": {...}}`.
 - A workflow may declare its own default schema in its SKILL.md. A schema you send overrides it.
+
+Python, with `pip install "pulsar-workflows[pydantic]==0.1.1"`:
+
+```python
+from pydantic import BaseModel
+
+
+class Line(BaseModel):
+    part: str
+    qty: int
+
+
+class Quote(BaseModel):
+    currency: str
+    total: float
+    lines: list[Line]
+
+
+run = client.runs.create(workflow="quote-prep", input="40 units of A-113", output_schema=Quote)
+done = client.runs.wait(run)  # Run[Quote]
+if done.output:
+    print(done.output.total)
+```
+
+An output the model refuses raises `output_mismatch`, with the run on `err.run`. With only a run id, name the model: `client.runs.get(run_id, output_type=Quote)`.
 
 ## Files in
 
@@ -149,6 +204,18 @@ const run = await client.runs.create({
 ```
 
 `data` is a `Uint8Array` (a Node `Buffer` is one), an `ArrayBuffer`, a `Blob` or `File`, or a string. **A string is the file's text, not base64**: the SDK does the encoding. `input` may be `""` when files carry the request.
+
+In Python a file is a `Path`, or a `(name, data)` tuple where `data` is bytes, text, a `Path` or a file opened in binary mode:
+
+```python
+from pathlib import Path
+
+run = client.runs.create(
+    workflow="contract-review",
+    input="Review this contract against our checklist.",
+    files=[Path("contract.pdf"), ("notes.txt", "Customer asked for net 60.")],
+)
+```
 
 Over HTTP, `input` becomes an array with one user item whose `content` mixes text and base64 files. Build the body with `jq`, so a large file never goes through a shell argument:
 
@@ -180,6 +247,15 @@ for (const file of done.files) {
 }
 ```
 
+```python
+from pathlib import Path
+
+for file in done.files:
+    target = Path("out") / file.path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(client.runs.download_file(done, file))
+```
+
 `file.path` can hold folders (`reports/q4.pdf`). Over HTTP, `url` is a path on the base URL and needs the key:
 
 ```sh
@@ -200,6 +276,15 @@ const run = await client.runs.create(
 );
 ```
 
+```python
+run = client.runs.create(
+    workflow="quote-prep",
+    input="Order 8812",
+    metadata={"order": "8812"},
+    idempotency_key="quote-order-8812",
+)
+```
+
 Over HTTP it is the `Idempotency-Key` header (up to 255 characters).
 
 - Use a key that names the job (an order id, a ticket id plus the workflow), never a random value made per attempt: that defeats the point. To run the same job again on purpose, use a new key.
@@ -208,7 +293,7 @@ Over HTTP it is the `Idempotency-Key` header (up to 255 characters).
 
 ## Errors
 
-The SDK throws `PulsarWorkflowsError` for every failure. Switch on `code`, which is stable; `message` is for people.
+Both SDKs raise `PulsarWorkflowsError` for every failure of a request. Switch on `code`, which is stable; `message` is for people.
 
 ```ts
 import { isPulsarWorkflowsError } from "@starlightsearch/workflows";
@@ -219,7 +304,8 @@ try {
 } catch (err) {
   if (!isPulsarWorkflowsError(err)) throw err;
   switch (err.code) {
-    case "usage_limit": // monthly spend cap: err.retryAfter seconds until it frees up
+    case "insufficient_credits": // the organisation is out of credit: retrying does not help
+      return tellSomeone(err.message);
     case "queue_full": // too many queued runs: try again later
       return scheduleRetry(err.retryAfter);
     case "wait_timeout": // the run is still going: err.run is the last state seen
@@ -230,11 +316,28 @@ try {
 }
 ```
 
+```python
+from pulsar_workflows import PulsarWorkflowsError
+
+try:
+    run = client.runs.create(workflow="quote-prep", input=text)
+    done = client.runs.wait(run, timeout=600)
+except PulsarWorkflowsError as err:
+    if err.code == "insufficient_credits":  # out of credit: retrying does not help
+        tell_someone(err.message)
+    elif err.code == "queue_full":  # too many queued runs: try again later
+        schedule_retry(err.retry_after)
+    elif err.code == "wait_timeout" and err.run:  # still going: err.run is the last state seen
+        remember_run(err.run.id)
+    else:
+        raise
+```
+
 - HTTP errors are JSON: `{"error": {"code": "...", "message": "..."}}`, with `Retry-After` on 429 and 503.
 - A run that **ended badly is not an exception**. It is a resolved run with `status: "failed"` and `error.code` (`timeout`, `invalid_output`, `connection_missing`, `usage_limit`, ...). Handle both paths.
-- The SDK already retries network errors, `rate_limited` and 503 on reads, `wait`'s polls, `cancel`, downloads, and creates that carry an idempotency key. Don't wrap those calls in another retry loop. It never retries `usage_limit`, `queue_full` or a `Retry-After` over 60 s: it throws with `retryAfter` set, so your code decides.
+- The SDKs already retry network errors, `rate_limited` and 503 on reads, `wait`'s polls, `cancel`, downloads, and creates that carry an idempotency key. Don't wrap those calls in another retry loop. They never retry `insufficient_credits`, `queue_full` or a `Retry-After` over 60 s: they raise, with `retryAfter` (`retry_after` in Python) set when the API sent one, so your code decides.
 - Status and code types are open-ended: keep a `default` branch so a code added later still compiles and is handled.
-- `requestId` is on the error when the API sent one. Log it; support can trace it.
+- `requestId` (`request_id` in Python) is on the error when the API sent one. Log it; support can trace it.
 
 ## Cancel, delete, list
 
@@ -244,6 +347,15 @@ await client.runs.wait(run); // let it settle
 await client.runs.delete(run); // deletes output, files and inputs; id, status and times stay
 
 for await (const r of client.runs.listAll()) console.log(r.id, r.status); // newest first, every API run of the project
+```
+
+```python
+client.runs.cancel(run)
+client.runs.wait(run)  # let it settle
+client.runs.delete(run)
+
+for r in client.runs.list_all():
+    print(r.id, r.status)
 ```
 
 ```sh
@@ -263,7 +375,7 @@ Delete refuses a run still going (`409 run_live`): cancel it first. A list page 
 
 ## Testing code that calls the API
 
-- Unit tests: pass a fake `fetch` to the client (`new PulsarWorkflows({ apiKey: "pk_test", fetch: fakeFetch })`), or mock your own wrapper around the client. Don't start real runs from unit tests: every run spends the project's budget.
+- Unit tests: pass a fake `fetch` to the client (`new PulsarWorkflows({ apiKey: "pk_test", fetch: fakeFetch })`), or in Python your own `httpx.Client` (`PulsarWorkflows(api_key="pk_test", http_client=httpx.Client(transport=httpx.MockTransport(handler)))`), or mock your own wrapper around the client. Don't start real runs from unit tests: every run spends the project's budget.
 - One end-to-end check against the real workflow, with a real key from the environment, shows the slug, key and schema are right. Read the run's `output_text`, `output` and `assumptions` before trusting it.
 - If the answer is wrong rather than the call, the fix is in the workflow, not the calling code. Use the build and test workflow skills.
 
@@ -272,8 +384,9 @@ Delete refuses a run still going (`409 run_live`): cancel it first. A list page 
 - [ ] Slug from `list_workflows` or the API tab, not the display name.
 - [ ] Key read from `PULSAR_WORKFLOWS_API_KEY`, never in source or the browser.
 - [ ] `status` checked after `wait`; `failed` handled with `error.code`.
-- [ ] `timeoutMs` set to what the caller can afford; long runs are stored by id and picked up later.
+- [ ] The SDK installed at an exact version.
+- [ ] `timeoutMs` (`timeout` in Python) set to what the caller can afford; long runs are stored by id and picked up later.
 - [ ] An idempotency key on every create that must not run twice.
-- [ ] `output_schema` when the code needs fields, with the TS type kept in step.
+- [ ] `output_schema` when the code needs fields, with the type kept in step (a Pydantic model is both).
 - [ ] Output files downloaded within 30 days if they are needed.
 - [ ] Errors switched on `code`, with a default branch.
