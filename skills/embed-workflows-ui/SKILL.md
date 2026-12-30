@@ -21,7 +21,11 @@ Keep the key in the server's env as `PULSAR_WORKFLOWS_API_KEY`. Ask the person f
 
 ## 1. The server route
 
-Needs `@starlightsearch/workflows` with the `/server` entry (the release after 0.2.0; check `npm view @starlightsearch/workflows version` and the package README for "Browser apps").
+Install `@starlightsearch/workflows` 0.3.1, which includes the `/server` entry:
+
+```sh
+npm install @starlightsearch/workflows@0.3.1
+```
 
 ```ts
 // Next.js App Router: app/api/pulsar/[...path]/route.ts
@@ -60,8 +64,8 @@ Fixed routes, relative to the mount. Anything else is 404, and there is no delet
 | `GET /runs` | The caller's runs, newest first. `limit`, `cursor`, `workflow` |
 | `POST /runs/:id/cancel` | Cancel |
 | `GET /runs/:id/files/*` | A file the run wrote. Use `run.files[i].url` as given: it already points here |
-| `GET /runs/:id/events` | Live events. 404 on today's API: poll `GET /runs/:id` |
-| `GET /workflows/:slug` | The workflow's inputs and output. 404 on today's API |
+| `GET /runs/:id/events` | Live progress as server-sent events. Polling `GET /runs/:id` works too |
+| `GET /workflows/:slug` | The workflow's inputs and output |
 
 Errors are JSON `{ error: { code, message } }`. The ones to handle in UI: `invalid_request` (400, show the message), `unauthorized` (401, sign in), `workflow_not_found` / `run_not_found` (404), `request_too_large` (413), `rate_limited` / `queue_full` (429, wait `Retry-After`), `insufficient_credits` (402, the workspace is out of credit; an admin tops up), `server_key_rejected` (502: the server's key is wrong; a deploy problem, not the user's).
 
@@ -69,7 +73,9 @@ Errors are JSON `{ error: { code, message } }`. The ones to handle in UI: `inval
 
 ### With React: `@starlightsearch/workflows-react`
 
-Check it exists first (`npm view @starlightsearch/workflows-react`). If it does not yet, write the hook in "Without the kit" below.
+```sh
+npm install @starlightsearch/workflows-react@0.1.1
+```
 
 ```tsx
 import { WorkflowsProvider, WorkflowRunner } from "@starlightsearch/workflows-react";
@@ -86,7 +92,7 @@ import "@starlightsearch/workflows-react/styles.css";
 - `<RunResult showCaveats>` also shows the run's assumptions and "not verified" notes. Off by default; turn it on for analyst-style users who need to judge the answer.
 - Style: the kit is neutral black and white. Brand it with CSS variables (`--pw-accent`, `--pw-radius`, `--pw-font`), or pass `unstyled` and `classNames` for Tailwind/shadcn.
 
-### Without the kit (other frameworks, or before it ships)
+### Without the kit (other frameworks)
 
 Follow these rules; they are what the kit does:
 

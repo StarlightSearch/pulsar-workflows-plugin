@@ -9,7 +9,7 @@ Build, run, test and improve [Pulsar Workflows](https://workflows.pulsarbot.clou
   - `build-workflow`: pick the project, write SKILL.md, declare secrets and connected apps, get a first run working.
   - `test-and-improve`: run, read every result, fix the instructions, keep test cases.
   - `learn-from-runs`: find failed or slow tool calls, read a call or a subagent's answer whole, read full traces and the instructions a run had, and turn run history into concrete improvements.
-  - `call-workflows-api`: call a workflow from your own code, with the TypeScript SDK ([`@starlightsearch/workflows`](https://www.npmjs.com/package/@starlightsearch/workflows)) or the HTTP API with curl: keys and slugs, waiting, structured output, files, idempotent retries and errors.
+  - `call-workflows-api`: call a workflow from your own code, with the TypeScript SDK ([`@starlightsearch/workflows`](https://www.npmjs.com/package/@starlightsearch/workflows)), the Python SDK ([`pulsar-workflows`](https://pypi.org/project/pulsar-workflows/)) or the HTTP API with curl: keys and slugs, waiting, structured output, files, idempotent retries and errors.
   - `embed-workflows-ui`: let a web app's users run workflows and see progress and results in the app: the server route that keeps the key out of the browser (`@starlightsearch/workflows/server`), per-user scope, following a run, and the React UI kit (`@starlightsearch/workflows-react`).
 
 ## Install
@@ -60,6 +60,8 @@ One repository serves three agents. Keep the copies in step when you change the 
 | `.cursor-plugin/plugin.json` (server inline), `.cursor-plugin/marketplace.json` | Cursor |
 | `plugin.json`, `mcp.json` ([Agent Plugins](https://agent-plugins.org) standard), `.agents/plugins/marketplace.json` | Codex, and any agent that reads Agent Plugins |
 | `skills/` | all of them |
+
+The skills install our packages at exact versions (`@starlightsearch/workflows@0.3.1`, `@starlightsearch/workflows-react@0.1.1`, `pulsar-workflows==0.1.1`). When a package is released, update the version in the skills and here, and release the plugin with it.
 
 ## What it sends, and where
 
